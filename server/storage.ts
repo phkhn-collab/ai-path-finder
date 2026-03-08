@@ -1,38 +1,41 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import { topics, type Topic, type InsertTopic, type UpdateTopicProgressRequest } from "@shared/schema";
+import { eq, asc } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getTopics(): Promise<Topic[]>;
+  getTopic(id: number): Promise<Topic | undefined>;
+  createTopic(topic: InsertTopic): Promise<Topic>;
+  updateTopicProgress(id: number, updates: UpdateTopicProgressRequest): Promise<Topic>;
+  clearTopics(): Promise<void>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getTopics(): Promise<Topic[]> {
+    return await db.select().from(topics).orderBy(asc(topics.day));
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getTopic(id: number): Promise<Topic | undefined> {
+    const [topic] = await db.select().from(topics).where(eq(topics.id, id));
+    return topic;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async createTopic(insertTopic: InsertTopic): Promise<Topic> {
+    const [topic] = await db.insert(topics).values(insertTopic).returning();
+    return topic;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async updateTopicProgress(id: number, updates: UpdateTopicProgressRequest): Promise<Topic> {
+    const [updated] = await db.update(topics)
+      .set(updates)
+      .where(eq(topics.id, id))
+      .returning();
+    return updated;
+  }
+  
+  async clearTopics(): Promise<void> {
+    await db.delete(topics);
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
